@@ -1,7 +1,7 @@
 (() => {
   const existing = document.getElementById("arctype-palette");
   if (existing) {
-    existing.remove();
+    existing.dispatchEvent(new Event("arctype-close"));
     return;
   }
 
@@ -59,13 +59,16 @@
   const results = shadow.querySelector(".results");
   const status = shadow.querySelector(".status");
   let tabs = [];
+  const tabIcons = new Map();
   let actions = [];
   let selected = 0;
 
   function close() {
+    for (const type of ["keydown", "keypress", "keyup"]) window.removeEventListener(type, handleKey, true);
     host.remove();
     if (previousFocus instanceof HTMLElement) previousFocus.focus();
   }
+  host.addEventListener("arctype-close", close);
 
   async function run(action) {
     try {
@@ -121,18 +124,22 @@
       button.className = "result";
       button.setAttribute("role", "option");
       button.setAttribute("aria-selected", String(index === selected));
-      const icon = document.createElement("span");
-      icon.className = "icon";
-      icon.setAttribute("aria-hidden", "true");
-      icon.textContent = action.group === "Tabs" ? "◈" : "+";
-      if (action.icon) {
-        const image = document.createElement("img");
-        image.alt = "";
-        image.referrerPolicy = "no-referrer";
-        image.addEventListener("error", () => image.remove());
-        image.addEventListener("load", () => { icon.firstChild.remove(); });
-        image.src = action.icon;
-        icon.append(image);
+      let icon = action.group === "Tabs" && tabIcons.get(action.message.tabId);
+      if (!icon) {
+        icon = document.createElement("span");
+        icon.className = "icon";
+        icon.setAttribute("aria-hidden", "true");
+        icon.textContent = action.group === "Tabs" ? "◈" : "+";
+        if (action.icon) {
+          const image = document.createElement("img");
+          image.alt = "";
+          image.referrerPolicy = "no-referrer";
+          image.addEventListener("error", () => image.remove());
+          image.addEventListener("load", () => { icon.firstChild.remove(); }, { once: true });
+          image.src = action.icon;
+          icon.append(image);
+        }
+        if (action.group === "Tabs") tabIcons.set(action.message.tabId, icon);
       }
       const copy = document.createElement("span");
       copy.className = "copy";
@@ -165,8 +172,10 @@
     status.textContent = "";
     render();
   });
-  shadow.addEventListener("keydown", (event) => {
-    event.stopPropagation();
+  function handleKey(event) {
+    if (event.target !== host) return;
+    event.stopImmediatePropagation();
+    if (event.type !== "keydown") return;
     if (event.key === "Escape") {
       event.preventDefault();
       close();
@@ -175,14 +184,18 @@
       input.focus();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
+      shadow.getElementById(`result-${selected}`).setAttribute("aria-selected", "false");
       selected = (selected + (event.key === "ArrowDown" ? 1 : -1) + actions.length) % actions.length;
-      render();
-      shadow.getElementById(`result-${selected}`).scrollIntoView({ block: "nearest" });
-    } else if (event.key === "Enter" && event.target === input && actions[selected]) {
+      const result = shadow.getElementById(`result-${selected}`);
+      result.setAttribute("aria-selected", "true");
+      input.setAttribute("aria-activedescendant", result.id);
+      result.scrollIntoView({ block: "nearest" });
+    } else if (event.key === "Enter" && shadow.activeElement === input && actions[selected]) {
       event.preventDefault();
       run(actions[selected]);
     }
-  });
+  }
+  for (const type of ["keydown", "keypress", "keyup"]) window.addEventListener(type, handleKey, true);
   backdrop.addEventListener("click", (event) => {
     if (event.target === backdrop) close();
   });
