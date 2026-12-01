@@ -16,23 +16,38 @@
   const stylesheet = new CSSStyleSheet();
   stylesheet.replaceSync(`
       * { box-sizing: border-box; }
-      .backdrop { position: fixed; inset: 0; display: grid; place-items: center; background: #0009; font: 14px system-ui, sans-serif; }
-      .palette { width: min(600px, calc(100vw - 32px)); max-height: min(70vh, 600px); display: flex; flex-direction: column; overflow: hidden; color: #f6f4fa; background: #24212b; border: 1px solid #ffffff26; border-radius: 14px; box-shadow: 0 20px 80px #0009; }
-      input { width: 100%; padding: 20px; border: 0; border-bottom: 1px solid #ffffff1a; outline: 0; color: inherit; background: transparent; font: inherit; font-size: 17px; }
-      input::placeholder { color: #aaa5b4; }
+      .backdrop { position: fixed; inset: 0; display: grid; place-items: center; background: #0b081477; font: 14px system-ui, sans-serif; animation: fade-in 140ms ease-out; }
+      .palette { width: min(600px, calc(100vw - 32px)); max-height: min(70vh, 600px); display: flex; flex-direction: column; overflow: hidden; color: #f7f5fa; background: #272331eb; backdrop-filter: blur(24px); border: 1px solid #ffffff30; border-radius: 18px; box-shadow: 0 24px 80px #08051080, 0 2px 12px #08051040; }
+      .search { display: flex; align-items: center; gap: 14px; padding: 0 22px; border-bottom: 1px solid #ffffff18; }
+      .search svg { width: 20px; height: 20px; flex: none; color: #bdb4cb; }
+      input { width: 100%; min-width: 0; padding: 23px 0; border: 0; outline: 0; color: inherit; background: transparent; font: inherit; font-size: 18px; }
+      input::placeholder { color: #aaa2b5; }
       .results { overflow-y: auto; padding: 8px; }
-      .result { display: block; width: 100%; padding: 10px 12px; border: 0; border-radius: 8px; color: inherit; background: transparent; text-align: left; font: inherit; cursor: pointer; }
-      .result[aria-selected="true"] { background: #6f5b9e; }
+      .group { padding: 11px 12px 6px; color: #aaa1b7; font-size: 10px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+      .result { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; color: inherit; background: transparent; text-align: left; font: inherit; cursor: pointer; }
+      .result[aria-selected="true"] { background: #bda6e42e; }
+      .icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 9px; color: #d3c3ec; background: #ffffff12; font-size: 17px; }
+      .icon img { width: 18px; height: 18px; object-fit: contain; }
+      .copy { min-width: 0; flex: 1; }
       .title, .detail { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .detail { margin-top: 3px; color: #ccc5d8; font-size: 12px; }
+      .title { font-weight: 550; }
+      .detail { margin-top: 3px; color: #b6adbf; font-size: 12px; }
+      mark { color: #e3caff; background: transparent; font-weight: 700; }
+      .hint { display: none; flex: none; color: #d1c5df; font-size: 16px; }
+      .result[aria-selected="true"] .hint { display: block; }
       .status { padding: 0 20px; color: #ffb4b4; }
       .status:not(:empty) { padding: 10px 20px; }
+      @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .backdrop { animation: none; } }
   `);
   shadow.adoptedStyleSheets = [stylesheet];
   shadow.innerHTML = `
     <div class="backdrop">
       <div class="palette" role="dialog" aria-label="Tab palette" aria-modal="true">
-        <input type="text" role="combobox" aria-label="Search tabs or enter a URL" aria-autocomplete="list" aria-expanded="true" aria-controls="results" placeholder="Search tabs or enter a URL" autocomplete="off" spellcheck="false">
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 4 4"></path></svg>
+          <input type="text" role="combobox" aria-label="Search tabs or enter a URL" aria-autocomplete="list" aria-expanded="true" aria-controls="results" placeholder="Search tabs or enter a URL" autocomplete="off" spellcheck="false">
+        </div>
         <div id="results" class="results" role="listbox" aria-label="Actions"></div>
         <div class="status" role="status"></div>
       </div>
@@ -61,20 +76,46 @@
     }
   }
 
+  function highlight(element, text, query) {
+    const ranges = arctypeSearch.matchRanges(query, text);
+    if (!ranges || ranges.length === 0) {
+      element.textContent = text;
+      return;
+    }
+    let index = 0;
+    for (const [start, end] of ranges) {
+      element.append(document.createTextNode(text.slice(index, start)));
+      const mark = document.createElement("mark");
+      mark.textContent = text.slice(start, end);
+      element.append(mark);
+      index = end;
+    }
+    element.append(document.createTextNode(text.slice(index)));
+  }
+
   function render() {
     const query = input.value.trim();
     const url = arctypeSearch.parseUrl(query);
     actions = [];
-    if (url) actions.push({ title: "Open URL in new tab", detail: url, message: { type: "new-tab", url } });
+    if (url) actions.push({ group: "Open URL", title: "Open URL in new tab", detail: url, message: { type: "new-tab", url } });
     for (const tab of tabs) {
       if (arctypeSearch.matches(query, tab.title || "") || arctypeSearch.matches(query, tab.url || "")) {
-        actions.push({ title: tab.title || tab.url || "Untitled tab", detail: tab.url || "", message: { type: "switch-tab", tabId: tab.id } });
+        actions.push({ group: "Tabs", title: tab.title || tab.url || "Untitled tab", detail: tab.url || "", icon: tab.favIconUrl, message: { type: "switch-tab", tabId: tab.id } });
       }
     }
-    actions.push({ title: "New tab", detail: "Open a blank tab", message: { type: "new-tab" } });
+    actions.push({ group: "Actions", title: "New tab", detail: "Open a blank tab", message: { type: "new-tab" } });
     selected = Math.min(selected, actions.length - 1);
     results.replaceChildren();
+    let group;
     actions.forEach((action, index) => {
+      if (action.group !== group) {
+        group = action.group;
+        const heading = document.createElement("div");
+        heading.className = "group";
+        heading.setAttribute("role", "presentation");
+        heading.textContent = group;
+        results.append(heading);
+      }
       const button = document.createElement("button");
       button.type = "button";
       button.tabIndex = -1;
@@ -82,13 +123,38 @@
       button.className = "result";
       button.setAttribute("role", "option");
       button.setAttribute("aria-selected", String(index === selected));
+      const icon = document.createElement("span");
+      icon.className = "icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = action.group === "Tabs" ? "◈" : "+";
+      if (action.icon) {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.referrerPolicy = "no-referrer";
+        image.addEventListener("error", () => image.remove());
+        image.addEventListener("load", () => { icon.firstChild.remove(); });
+        image.src = action.icon;
+        icon.append(image);
+      }
+      const copy = document.createElement("span");
+      copy.className = "copy";
       const title = document.createElement("span");
       title.className = "title";
-      title.textContent = action.title;
       const detail = document.createElement("span");
       detail.className = "detail";
-      detail.textContent = action.detail;
-      button.append(title, detail);
+      if (action.group === "Tabs") {
+        highlight(title, action.title, query);
+        highlight(detail, action.detail, query);
+      } else {
+        title.textContent = action.title;
+        detail.textContent = action.detail;
+      }
+      copy.append(title, detail);
+      const hint = document.createElement("span");
+      hint.className = "hint";
+      hint.setAttribute("aria-hidden", "true");
+      hint.textContent = "↵";
+      button.append(icon, copy, hint);
       button.addEventListener("mousedown", (event) => event.preventDefault());
       button.addEventListener("click", () => run(action));
       results.append(button);
@@ -113,7 +179,7 @@
       event.preventDefault();
       selected = (selected + (event.key === "ArrowDown" ? 1 : -1) + actions.length) % actions.length;
       render();
-      results.children[selected].scrollIntoView({ block: "nearest" });
+      shadow.getElementById(`result-${selected}`).scrollIntoView({ block: "nearest" });
     } else if (event.key === "Enter" && event.target === input && actions[selected]) {
       event.preventDefault();
       run(actions[selected]);
