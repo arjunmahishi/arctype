@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Arctype",
+  "version": "1.0",
+  "description": "A simple command palette for tabs.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "arctype@local",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  },
+  "permissions": ["activeTab", "scripting", "tabs"],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "commands": {
+    "open-palette": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Y",
+        "mac": "MacCtrl+T"
+      },
+      "description": "Open the tab palette"
+    }
+  }
+}

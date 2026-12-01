@@ -1,0 +1,24 @@
+browser.commands.onCommand.addListener(async (command) => {
+  if (command !== "open-palette") return;
+
+  try {
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    if (!tab) throw new Error("No active tab");
+    await browser.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ["search.js", "palette.js"]
+    });
+  } catch (error) {
+    console.error("Could not open the palette:", error);
+  }
+});
+
+browser.runtime.onMessage.addListener((message) => {
+  if (message.type === "list-tabs") return browser.tabs.query({});
+  if (message.type === "switch-tab") {
+    return browser.tabs.update(message.tabId, { active: true }).then((tab) =>
+      browser.windows.update(tab.windowId, { focused: true })
+    );
+  }
+  if (message.type === "new-tab") return browser.tabs.create(message.url ? { url: message.url } : {});
+});
