@@ -1,6 +1,9 @@
 (() => {
-  function matchRanges(query, text) {
+  function match(query, text) {
+    const lowerQuery = query.toLowerCase();
     const lowerText = text.toLowerCase();
+    if (!lowerQuery) return { score: 0, ranges: [] };
+
     const offsets = [];
     let originalIndex = 0;
     for (const character of text) {
@@ -9,23 +12,75 @@
       }
       originalIndex += character.length;
     }
-    const ranges = [];
-    let index = 0;
-    for (const character of query.toLowerCase()) {
-      index = lowerText.indexOf(character, index);
-      if (index === -1) return null;
-      const start = offsets[index][0];
-      const end = offsets[index + character.length - 1][1];
-      const previous = ranges[ranges.length - 1];
-      if (previous && previous[1] >= start) previous[1] = Math.max(previous[1], end);
-      else ranges.push([start, end]);
-      index += character.length;
+    const characters = [];
+    let offset = 0;
+    for (const character of lowerText) {
+      characters.push({ character, start: offsets[offset][0], end: offsets[offset + character.length - 1][1] });
+      offset += character.length;
     }
-    return ranges;
+
+    let previous = null;
+    for (const character of lowerQuery) {
+      const current = new Array(characters.length);
+      // Track the best earlier match so gap scoring stays linear in the text length.
+      let bestGap = null;
+      for (let i = 0; i < characters.length; i++) {
+        const gap = previous && previous[i - 2];
+        if (gap && (!bestGap || gap.score + gap.index > bestGap.score + bestGap.index)) bestGap = gap;
+        if (characters[i].character !== character) continue;
+        const boundary = i === 0 || !/[\p{L}\p{N}]/u.test(characters[i - 1].character);
+        const bonus = (boundary ? 8 : 0) + (i === 0 ? 4 : 0);
+        if (!previous) {
+          current[i] = { score: bonus, index: i, previous: null };
+          continue;
+        }
+        const adjacent = previous[i - 1];
+        const gapScore = bestGap ? bestGap.score - (i - bestGap.index - 1) : -Infinity;
+        const adjacentScore = adjacent ? adjacent.score + 10 : -Infinity;
+        if (gapScore === -Infinity && adjacentScore === -Infinity) continue;
+        const best = adjacentScore >= gapScore ? adjacent : bestGap;
+        current[i] = { score: Math.max(adjacentScore, gapScore) + bonus, index: i, previous: best };
+      }
+      previous = current;
+    }
+    let best = null;
+    for (const candidate of previous) {
+      if (candidate && (!best || candidate.score > best.score)) best = candidate;
+    }
+    if (!best) return null;
+    const score = best.score + (lowerQuery === lowerText ? 100 : 0);
+    const ranges = [];
+    for (let node = best; node; node = node.previous) {
+      const { start, end } = characters[node.index];
+      if (ranges.length && end >= ranges[0][0]) ranges[0][0] = Math.min(start, ranges[0][0]);
+      else ranges.unshift([start, end]);
+    }
+    return { score, ranges };
+  }
+
+  function matchRanges(query, text) {
+    return match(query, text)?.ranges ?? null;
   }
 
   function matches(query, text) {
-    return matchRanges(query, text) !== null;
+    return match(query, text) !== null;
+  }
+
+  function rankTabs(query, tabs) {
+    if (!query) return tabs;
+    const lowerQuery = query.toLowerCase();
+    return tabs.map((tab, index) => {
+      const title = match(query, tab.title || "");
+      const url = match(query, tab.url || "");
+      const hostname = tab.url && URL.canParse(tab.url) ? new URL(tab.url).hostname.toLowerCase() : "";
+      const domainBonus = hostname.split(".").includes(lowerQuery) ? 30 : 0;
+      return {
+        tab, index,
+        score: Math.max(title ? title.score + 5 : -Infinity, url ? url.score + domainBonus : -Infinity)
+      };
+    }).filter((result) => result.score !== -Infinity)
+      .sort((a, b) => b.score - a.score || a.index - b.index)
+      .map((result) => result.tab);
   }
 
   function parseUrl(input) {
@@ -42,6 +97,6 @@
     }
   }
 
-  globalThis.arctypeSearch = { matches, matchRanges, parseUrl };
+  globalThis.arctypeSearch = { matches, matchRanges, rankTabs, parseUrl };
   if (typeof module !== "undefined") module.exports = globalThis.arctypeSearch;
 })();

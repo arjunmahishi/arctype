@@ -12,4 +12,12 @@ Type to fuzzy-search tab titles and URLs. Use the arrow keys and Enter to select
 
 The palette cannot open on restricted pages such as `about:newtab` or `addons.mozilla.org`. A temporary add-on is removed when Firefox restarts. You can change the shortcut in Firefox's add-on settings.
 
+## Search ranking
+
+A tab matches when the query’s characters appear in order in either its title or its full URL; they do not need to be adjacent. Matching is case-insensitive, and the query must match one field on its own.
+
+Results are ranked by the best match in either field. Exact matches, consecutive characters, and matches at word or domain boundaries score higher; gaps score lower. Title matches get a small boost, and an exact domain-label match gets a boost, so a strong URL match can outrank a weaker title match. Equal scores keep Firefox’s tab order; an empty query shows all tabs in that order.
+
+When the query is a valid URL, the Open URL action appears above the tabs. New tab remains at the bottom.
+
 To run the search tests: `node --test search.test.js`.

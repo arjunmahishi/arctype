@@ -98,10 +98,8 @@
     const url = arctypeSearch.parseUrl(query);
     actions = [];
     if (url) actions.push({ group: "Open URL", title: "Open URL in new tab", detail: url, message: { type: "new-tab", url } });
-    for (const tab of tabs) {
-      if (arctypeSearch.matches(query, tab.title || "") || arctypeSearch.matches(query, tab.url || "")) {
-        actions.push({ group: "Tabs", title: tab.title || tab.url || "Untitled tab", detail: tab.url || "", icon: tab.favIconUrl, message: { type: "switch-tab", tabId: tab.id } });
-      }
+    for (const tab of arctypeSearch.rankTabs(query, tabs)) {
+      actions.push({ group: "Tabs", title: tab.title || tab.url || "Untitled tab", detail: tab.url || "", icon: tab.favIconUrl, message: { type: "switch-tab", tabId: tab.id } });
     }
     actions.push({ group: "Actions", title: "New tab", detail: "Open a blank tab", message: { type: "new-tab" } });
     selected = Math.min(selected, actions.length - 1);

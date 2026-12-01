@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { matches, matchRanges, parseUrl } = require("./search.js");
+const { matches, matchRanges, rankTabs, parseUrl } = require("./search.js");
 
 test("fuzzy matching is case-insensitive and preserves character order", () => {
   for (const [query, text, ranges] of [
@@ -9,10 +9,27 @@ test("fuzzy matching is case-insensitive and preserves character order", () => {
     ["FXF", "Firefox", null],
     ["😀x", "😀 Firefox", [[0, 2], [9, 10]]],
     ["i\u0307x", "İx", [[0, 2]]],
+    ["abc", "a---abc", [[4, 7]]],
+    ["abc", "a--------a-b---c", [[9, 10], [11, 12], [15, 16]]],
     ["tabs", "Firefox", null]
   ]) {
     assert.equal(matches(query, text), ranges !== null, `${query} in ${text}`);
     assert.deepEqual(matchRanges(query, text), ranges, `${query} in ${text}`);
+  }
+
+  for (const [query, tabs, expected] of [
+    ["github", [{ title: "Getting Help", url: "https://example.com/g/i/t/h/u/b" }, { title: "GitHub" }], [1, 0]],
+    ["yt", [{ title: "Your latest activity" }, { title: "YouTube" }], [1, 0]],
+    ["docs", [{ url: "https://example.com/docs" }, { title: "Docs" }], [1, 0]],
+    ["firefox", [{ title: "Free Information on Firefox" }, { url: "https://firefox.com" }], [1, 0]],
+    ["abc", [{ title: "a---b---c" }, { title: "x abc" }], [1, 0]],
+    ["abc", [{ title: "a", url: "https://xyz.org/bc" }, { title: "ABC" }], [1]],
+    ["tab", [{ title: "stable" }, { title: "my tab" }], [1, 0]],
+    ["foo", [{ url: "https://xyz.org/foo" }, { title: "foo bar" }], [1, 0]],
+    ["x", [{ title: "x one" }, { title: "x two" }, { title: "none" }], [0, 1]],
+    ["", [{ title: "second" }, { title: "first" }], [0, 1]]
+  ]) {
+    assert.deepEqual(rankTabs(query, tabs), expected.map((index) => tabs[index]), query);
   }
 });
 
