@@ -1,4 +1,5 @@
 (() => {
+  const sources = { tabs: true, history: true, google: true };
   const existing = document.getElementById("arctype-palette");
   if (existing) {
     existing.dispatchEvent(new Event("arctype-close"));
@@ -46,7 +47,7 @@
       <div class="palette" role="dialog" aria-label="Tab palette" aria-modal="true">
         <div class="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 4 4"></path></svg>
-          <input type="text" role="combobox" aria-label="Search tabs or Google, or enter a URL" aria-autocomplete="list" aria-expanded="true" aria-controls="results" placeholder="Search tabs or Google, or enter a URL" autocomplete="off" spellcheck="false">
+          <input type="text" role="combobox" aria-label="Search or enter a URL" aria-autocomplete="list" aria-expanded="true" aria-controls="results" placeholder="Search or enter a URL" autocomplete="off" spellcheck="false">
         </div>
         <div id="results" class="results" role="listbox" aria-label="Actions"></div>
         <div class="status" role="status"></div>
@@ -59,6 +60,8 @@
   const results = shadow.querySelector(".results");
   const status = shadow.querySelector(".status");
   let tabs = [];
+  let tabsLoaded = false;
+  let history = [];
   const tabIcons = new Map();
   let actions = [];
   let selected = 0;
@@ -79,8 +82,8 @@
     }
   }
 
-  function highlight(element, text, query) {
-    const ranges = arctypeSearch.matchRanges(query, text);
+  function highlight(element, text, query, contiguous = false) {
+    const ranges = arctypeSearch.matchRanges(query, text, contiguous);
     if (!ranges || ranges.length === 0) {
       element.textContent = text;
       return;
@@ -96,26 +99,43 @@
     element.append(document.createTextNode(text.slice(index)));
   }
 
-  function render() {
+  function tabActions(tabs) {
+    return tabs.map((tab) => ({ group: "Tabs", title: tab.title || tab.url || "Untitled tab", detail: tab.url || "", icon: tab.favIconUrl, message: { type: "switch-tab", tabId: tab.id } }));
+  }
+
+  function historyActions(query, shownTabs) {
+    if (!tabsLoaded) return [];
+    return arctypeSearch.rankHistory(query, history)
+      .filter((item) => item.url && !shownTabs.some((tab) => tab.url === item.url))
+      .map((item) => {
+        const openTab = tabs.find((tab) => tab.url === item.url);
+        return { group: "History", title: item.title || item.url, detail: item.url, message: openTab ? { type: "switch-tab", tabId: openTab.id } : { type: "new-tab", url: item.url } };
+      });
+  }
+
+  function render(preserveSelection = false) {
+    const previousMessage = preserveSelection && JSON.stringify(actions[selected]?.message);
     const query = input.value.trim();
     const url = arctypeSearch.parseUrl(query);
     actions = [];
     if (url) actions.push({ group: "Open URL", title: "Open URL in new tab", detail: url, message: { type: "new-tab", url } });
-    const rankedTabs = arctypeSearch.rankTabs(query, tabs);
-    const addTabs = (tabs) => {
-      for (const tab of tabs) {
-        actions.push({ group: "Tabs", title: tab.title || tab.url || "Untitled tab", detail: tab.url || "", icon: tab.favIconUrl, message: { type: "switch-tab", tabId: tab.id } });
-      }
-    };
+    const rankedTabs = sources.tabs ? arctypeSearch.rankTabs(query, tabs) : [];
     if (query) {
-      addTabs(rankedTabs.filter((tab) => arctypeSearch.isStrongTabMatch(query, tab)));
-      const searchUrl = `https://www.google.com/search?${new URLSearchParams({ q: query })}`;
-      actions.push({ group: "Search", title: "Search Google", detail: query, message: { type: "new-tab", url: searchUrl } });
-      addTabs(rankedTabs.filter((tab) => !arctypeSearch.isStrongTabMatch(query, tab)));
+      const strongTabs = rankedTabs.filter((tab) => arctypeSearch.isStrongTabMatch(query, tab));
+      actions.push(...tabActions(strongTabs));
+      if (sources.google) {
+        const searchUrl = `https://www.google.com/search?${new URLSearchParams({ q: query })}`;
+        actions.push({ group: "Search", title: "Search Google", detail: query, message: { type: "new-tab", url: searchUrl } });
+      }
+      if (sources.history) actions.push(...historyActions(query, strongTabs));
     } else {
-      addTabs(rankedTabs);
+      actions.push(...tabActions(rankedTabs));
     }
     actions.push({ group: "Actions", title: "New tab", detail: "Open a blank tab", message: { type: "new-tab" } });
+    if (previousMessage) {
+      const previousIndex = actions.findIndex((action) => JSON.stringify(action.message) === previousMessage);
+      selected = previousIndex === -1 ? 0 : previousIndex;
+    }
     selected = Math.min(selected, actions.length - 1);
     results.replaceChildren();
     let group;
@@ -143,7 +163,7 @@
         if (action.group === "Search") {
           icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"></path></svg>';
         } else {
-          icon.textContent = action.group === "Tabs" ? "◈" : "+";
+          icon.textContent = action.group === "Tabs" ? "◈" : action.group === "History" ? "◷" : "+";
         }
         if (action.icon) {
           const image = document.createElement("img");
@@ -162,9 +182,9 @@
       title.className = "title";
       const detail = document.createElement("span");
       detail.className = "detail";
-      if (action.group === "Tabs") {
-        highlight(title, action.title, query);
-        highlight(detail, action.detail, query);
+      if (action.group === "Tabs" || action.group === "History") {
+        highlight(title, action.title, query, action.group === "History");
+        highlight(detail, action.detail, query, action.group === "History");
       } else {
         title.textContent = action.title;
         detail.textContent = action.detail;
@@ -216,10 +236,21 @@
   });
   input.focus();
   render();
-  browser.runtime.sendMessage({ type: "list-tabs" }).then((openTabs) => {
-    tabs = openTabs;
-    render();
-  }).catch((error) => {
-    status.textContent = `Could not load tabs: ${error.message}`;
-  });
+  if (sources.tabs || sources.history) {
+    browser.runtime.sendMessage({ type: "list-tabs" }).then((openTabs) => {
+      tabs = openTabs;
+      tabsLoaded = true;
+      render(true);
+    }).catch((error) => {
+      status.textContent = `Could not load tabs: ${error.message}`;
+    });
+  }
+  if (sources.history) {
+    browser.runtime.sendMessage({ type: "list-history" }).then((recentHistory) => {
+      history = recentHistory;
+      render(true);
+    }).catch((error) => {
+      status.textContent = `Could not load history: ${error.message}`;
+    });
+  }
 })();

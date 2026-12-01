@@ -11,7 +11,7 @@
       }
     }
   },
-  "permissions": ["activeTab", "clipboardWrite", "scripting", "tabs"],
+  "permissions": ["activeTab", "clipboardWrite", "history", "scripting", "tabs"],
   "background": {
     "scripts": ["background.js"]
   },

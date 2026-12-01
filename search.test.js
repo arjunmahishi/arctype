@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { matches, matchRanges, rankTabs, isStrongTabMatch, parseUrl } = require("./search.js");
+const { matches, matchRanges, rankTabs, rankHistory, isStrongTabMatch, parseUrl } = require("./search.js");
 
 test("fuzzy matching is case-insensitive and preserves character order", () => {
   for (const [query, text, ranges] of [
@@ -30,6 +30,23 @@ test("fuzzy matching is case-insensitive and preserves character order", () => {
     ["", [{ title: "second" }, { title: "first" }], [0, 1]]
   ]) {
     assert.deepEqual(rankTabs(query, tabs), expected.map((index) => tabs[index]), query);
+  }
+
+  for (const [query, history, expected] of [
+    ["gma", [{ title: "Gmail" }, { title: "Giant Mail" }], [0]],
+    ["GML", [{ title: "Gmail" }, { url: "https://example.com/gml" }], [1]],
+    ["docs", [{ title: "Other", url: "https://example.com/docs", lastVisitTime: 2 }, { title: "Docs", url: "https://example.com/", lastVisitTime: 1 }], [1, 0]],
+    ["abc", [{ title: "ab", url: "https://example.com/c" }, { title: "abc" }], [1]]
+  ]) {
+    assert.deepEqual(rankHistory(query, history), expected.map((index) => history[index]), query);
+  }
+
+  for (const [query, text, ranges] of [
+    ["abc", "a-b-c abc", [[6, 9]]],
+    ["abc", "a-b-c", null],
+    ["i\u0307x", "İx", [[0, 2]]]
+  ]) {
+    assert.deepEqual(matchRanges(query, text, true), ranges, `${query} in ${text}`);
   }
 
   for (const [query, tab, expected] of [

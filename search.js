@@ -1,5 +1,5 @@
 (() => {
-  function match(query, text) {
+  function match(query, text, contiguous = false) {
     const lowerQuery = query.toLowerCase();
     const lowerText = text.toLowerCase();
     if (!lowerQuery) return { score: 0, ranges: [] };
@@ -35,7 +35,7 @@
           continue;
         }
         const adjacent = previous[i - 1];
-        const gapScore = bestGap ? bestGap.score - (i - bestGap.index - 1) : -Infinity;
+        const gapScore = !contiguous && bestGap ? bestGap.score - (i - bestGap.index - 1) : -Infinity;
         const adjacentScore = adjacent ? adjacent.score + 10 : -Infinity;
         if (gapScore === -Infinity && adjacentScore === -Infinity) continue;
         const best = adjacentScore >= gapScore ? adjacent : bestGap;
@@ -58,29 +58,37 @@
     return { score, ranges };
   }
 
-  function matchRanges(query, text) {
-    return match(query, text)?.ranges ?? null;
+  function matchRanges(query, text, contiguous = false) {
+    return match(query, text, contiguous)?.ranges ?? null;
   }
 
   function matches(query, text) {
     return match(query, text) !== null;
   }
 
-  function rankTabs(query, tabs) {
-    if (!query) return tabs;
+  function rankItems(query, items, contiguous) {
+    if (!query) return items;
     const lowerQuery = query.toLowerCase();
-    return tabs.map((tab, index) => {
-      const title = match(query, tab.title || "");
-      const url = match(query, tab.url || "");
-      const hostname = tab.url && URL.canParse(tab.url) ? new URL(tab.url).hostname.toLowerCase() : "";
+    return items.map((item, index) => {
+      const title = match(query, item.title || "", contiguous);
+      const url = match(query, item.url || "", contiguous);
+      const hostname = item.url && URL.canParse(item.url) ? new URL(item.url).hostname.toLowerCase() : "";
       const domainBonus = hostname.split(".").includes(lowerQuery) ? 30 : 0;
       return {
-        tab, index,
+        item, index,
         score: Math.max(title ? title.score + 5 : -Infinity, url ? url.score + domainBonus : -Infinity)
       };
     }).filter((result) => result.score !== -Infinity)
       .sort((a, b) => b.score - a.score || a.index - b.index)
-      .map((result) => result.tab);
+      .map((result) => result.item);
+  }
+
+  function rankTabs(query, tabs) {
+    return rankItems(query, tabs, false);
+  }
+
+  function rankHistory(query, history) {
+    return rankItems(query, history, true);
   }
 
   function isStrongTabMatch(query, tab) {
@@ -110,6 +118,6 @@
     }
   }
 
-  globalThis.arctypeSearch = { matches, matchRanges, rankTabs, isStrongTabMatch, parseUrl };
+  globalThis.arctypeSearch = { matches, matchRanges, rankTabs, rankHistory, isStrongTabMatch, parseUrl };
   if (typeof module !== "undefined") module.exports = globalThis.arctypeSearch;
 })();
