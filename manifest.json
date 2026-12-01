@@ -11,7 +11,7 @@
       }
     }
   },
-  "permissions": ["activeTab", "scripting", "tabs"],
+  "permissions": ["activeTab", "clipboardWrite", "scripting", "tabs"],
   "background": {
     "scripts": ["background.js"]
   },
@@ -22,6 +22,12 @@
         "mac": "MacCtrl+T"
       },
       "description": "Open the tab palette"
+    },
+    "copy-url": {
+      "suggested_key": {
+        "mac": "MacCtrl+Shift+C"
+      },
+      "description": "Copy the current URL"
     }
   }
 }

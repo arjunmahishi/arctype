@@ -1,4 +1,17 @@
-browser.commands.onCommand.addListener(async (command) => {
+browser.commands.onCommand.addListener(async (command, tab) => {
+  if (command === "copy-url") {
+    try {
+      if (!tab?.url) throw new Error("No active tab URL");
+      await navigator.clipboard.writeText(tab.url);
+      await browser.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ["copy-toast.js"]
+      });
+    } catch (error) {
+      console.error("Could not copy the URL or show confirmation:", error);
+    }
+    return;
+  }
   if (command !== "open-palette") return;
 
   try {
