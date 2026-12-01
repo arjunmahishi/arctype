@@ -27,7 +27,7 @@
       .result { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; color: inherit; background: transparent; text-align: left; font: inherit; cursor: pointer; }
       .result[aria-selected="true"] { background: #bda6e42e; }
       .icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 9px; color: #d3c3ec; background: #ffffff12; font-size: 17px; }
-      .icon img { width: 18px; height: 18px; object-fit: contain; }
+      .icon img, .icon svg { width: 18px; height: 18px; object-fit: contain; }
       .copy { min-width: 0; flex: 1; }
       .title, .detail { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .title { font-weight: 550; }
@@ -46,7 +46,7 @@
       <div class="palette" role="dialog" aria-label="Tab palette" aria-modal="true">
         <div class="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 4 4"></path></svg>
-          <input type="text" role="combobox" aria-label="Search tabs or enter a URL" aria-autocomplete="list" aria-expanded="true" aria-controls="results" placeholder="Search tabs or enter a URL" autocomplete="off" spellcheck="false">
+          <input type="text" role="combobox" aria-label="Search tabs or Google, or enter a URL" aria-autocomplete="list" aria-expanded="true" aria-controls="results" placeholder="Search tabs or Google, or enter a URL" autocomplete="off" spellcheck="false">
         </div>
         <div id="results" class="results" role="listbox" aria-label="Actions"></div>
         <div class="status" role="status"></div>
@@ -101,8 +101,19 @@
     const url = arctypeSearch.parseUrl(query);
     actions = [];
     if (url) actions.push({ group: "Open URL", title: "Open URL in new tab", detail: url, message: { type: "new-tab", url } });
-    for (const tab of arctypeSearch.rankTabs(query, tabs)) {
-      actions.push({ group: "Tabs", title: tab.title || tab.url || "Untitled tab", detail: tab.url || "", icon: tab.favIconUrl, message: { type: "switch-tab", tabId: tab.id } });
+    const rankedTabs = arctypeSearch.rankTabs(query, tabs);
+    const addTabs = (tabs) => {
+      for (const tab of tabs) {
+        actions.push({ group: "Tabs", title: tab.title || tab.url || "Untitled tab", detail: tab.url || "", icon: tab.favIconUrl, message: { type: "switch-tab", tabId: tab.id } });
+      }
+    };
+    if (query) {
+      addTabs(rankedTabs.filter((tab) => arctypeSearch.isStrongTabMatch(query, tab)));
+      const searchUrl = `https://www.google.com/search?${new URLSearchParams({ q: query })}`;
+      actions.push({ group: "Search", title: "Search Google", detail: query, message: { type: "new-tab", url: searchUrl } });
+      addTabs(rankedTabs.filter((tab) => !arctypeSearch.isStrongTabMatch(query, tab)));
+    } else {
+      addTabs(rankedTabs);
     }
     actions.push({ group: "Actions", title: "New tab", detail: "Open a blank tab", message: { type: "new-tab" } });
     selected = Math.min(selected, actions.length - 1);
@@ -129,7 +140,11 @@
         icon = document.createElement("span");
         icon.className = "icon";
         icon.setAttribute("aria-hidden", "true");
-        icon.textContent = action.group === "Tabs" ? "◈" : "+";
+        if (action.group === "Search") {
+          icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"></path></svg>';
+        } else {
+          icon.textContent = action.group === "Tabs" ? "◈" : "+";
+        }
         if (action.icon) {
           const image = document.createElement("img");
           image.alt = "";

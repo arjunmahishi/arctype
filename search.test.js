@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { matches, matchRanges, rankTabs, parseUrl } = require("./search.js");
+const { matches, matchRanges, rankTabs, isStrongTabMatch, parseUrl } = require("./search.js");
 
 test("fuzzy matching is case-insensitive and preserves character order", () => {
   for (const [query, text, ranges] of [
@@ -30,6 +30,19 @@ test("fuzzy matching is case-insensitive and preserves character order", () => {
     ["", [{ title: "second" }, { title: "first" }], [0, 1]]
   ]) {
     assert.deepEqual(rankTabs(query, tabs), expected.map((index) => tabs[index]), query);
+  }
+
+  for (const [query, tab, expected] of [
+    ["git", { title: "GitHub" }, true],
+    ["github", { url: "https://github.com/arctype" }, true],
+    ["yt", { title: "YouTube - Mozilla Firefox" }, true],
+    ["how to cook pasta", { title: "How to Cook Pasta - Recipes" }, true],
+    ["how to cook pasta", { title: "how to quickly cook pasta" }, false],
+    ["abc", { title: "a---xxb---xxc" }, false],
+    ["docs", { url: "https://example.com/docs" }, false],
+    ["", { title: "GitHub" }, false]
+  ]) {
+    assert.equal(isStrongTabMatch(query, tab), expected, query);
   }
 });
 

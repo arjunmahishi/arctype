@@ -83,6 +83,19 @@
       .map((result) => result.tab);
   }
 
+  function isStrongTabMatch(query, tab) {
+    if (!query) return false;
+    const terms = query.toLowerCase().split(/\s+/);
+    const hostname = tab.url && URL.canParse(tab.url) ? new URL(tab.url).hostname : "";
+    return [tab.title || "", hostname].some((text) => {
+      const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+      const initials = text.replace(/([\p{Ll}\d])(\p{Lu})/gu, "$1 $2").toLowerCase()
+        .match(/[\p{L}\p{N}]+/gu)?.map((word) => word[0]).join("") || "";
+      return words.some((_, i) => terms.every((term, j) => words[i + j]?.startsWith(term))) ||
+        (terms.length === 1 && terms[0].length > 1 && initials.startsWith(terms[0]));
+    });
+  }
+
   function parseUrl(input) {
     const value = input.trim();
     if (!value || /\s/.test(value)) return null;
@@ -97,6 +110,6 @@
     }
   }
 
-  globalThis.arctypeSearch = { matches, matchRanges, rankTabs, parseUrl };
+  globalThis.arctypeSearch = { matches, matchRanges, rankTabs, isStrongTabMatch, parseUrl };
   if (typeof module !== "undefined") module.exports = globalThis.arctypeSearch;
 })();
