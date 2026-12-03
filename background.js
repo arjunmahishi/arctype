@@ -28,7 +28,7 @@ browser.commands.onCommand.addListener(async (command, tab) => {
 
 browser.runtime.onMessage.addListener((message) => {
   if (message.type === "list-tabs") return browser.tabs.query({});
-  if (message.type === "list-history") return browser.history.search({ text: "", startTime: 0, maxResults: 50 });
+  if (message.type === "list-history") return browser.history.search({ text: message.query, startTime: 0, maxResults: 50 });
   if (message.type === "switch-tab") {
     return browser.tabs.update(message.tabId, { active: true }).then((tab) =>
       browser.windows.update(tab.windowId, { focused: true })

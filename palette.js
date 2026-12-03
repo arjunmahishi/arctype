@@ -62,11 +62,15 @@
   let tabs = [];
   let tabsLoaded = false;
   let history = [];
+  let historyTimer;
+  let historyRequest = 0;
   const tabIcons = new Map();
   let actions = [];
   let selected = 0;
 
   function close() {
+    clearTimeout(historyTimer);
+    historyRequest++;
     for (const type of ["keydown", "keypress", "keyup"]) window.removeEventListener(type, handleKey, true);
     host.remove();
     if (previousFocus instanceof HTMLElement) previousFocus.focus();
@@ -205,7 +209,23 @@
   input.addEventListener("input", () => {
     selected = 0;
     status.textContent = "";
+    history = [];
+    clearTimeout(historyTimer);
+    const request = ++historyRequest;
+    const query = input.value.trim();
     render();
+    if (sources.history && query) {
+      historyTimer = setTimeout(() => {
+        browser.runtime.sendMessage({ type: "list-history", query }).then((matches) => {
+          if (request !== historyRequest) return;
+          history = matches;
+          render(true);
+        }).catch((error) => {
+          if (request !== historyRequest) return;
+          status.textContent = `Could not load history: ${error.message}`;
+        });
+      }, 200);
+    }
   });
   function handleKey(event) {
     if (event.target !== host) return;
@@ -243,14 +263,6 @@
       render(true);
     }).catch((error) => {
       status.textContent = `Could not load tabs: ${error.message}`;
-    });
-  }
-  if (sources.history) {
-    browser.runtime.sendMessage({ type: "list-history" }).then((recentHistory) => {
-      history = recentHistory;
-      render(true);
-    }).catch((error) => {
-      status.textContent = `Could not load history: ${error.message}`;
     });
   }
 })();

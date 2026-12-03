@@ -32,23 +32,23 @@ test("copy URL command writes the active URL before showing confirmation", async
   }
 });
 
-test("history requests retrieve the 50 most recently visited URLs", async () => {
-  for (const fail of [false, true]) {
+test("history requests search for up to 50 matching URLs", async () => {
+  for (const [query, fail] of [["docs", false], ["older page", false], ["docs", true]]) {
     let onMessage;
     const history = [{ url: "https://example.com/" }];
     const browser = {
       commands: { onCommand: { addListener: () => {} } },
       runtime: { onMessage: { addListener: (listener) => { onMessage = listener; } } },
-      history: { search: async (query) => {
-        assert.equal(query.text, "");
-        assert.equal(query.startTime, 0);
-        assert.equal(query.maxResults, 50);
+      history: { search: async (options) => {
+        assert.equal(options.text, query);
+        assert.equal(options.startTime, 0);
+        assert.equal(options.maxResults, 50);
         if (fail) throw new Error("History unavailable");
         return history;
       } }
     };
     vm.runInNewContext(readFileSync("background.js", "utf8"), { browser });
-    if (fail) await assert.rejects(onMessage({ type: "list-history" }), /History unavailable/);
-    else assert.equal(await onMessage({ type: "list-history" }), history);
+    if (fail) await assert.rejects(onMessage({ type: "list-history", query }), /History unavailable/);
+    else assert.equal(await onMessage({ type: "list-history", query }), history);
   }
 });
